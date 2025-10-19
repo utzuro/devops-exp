@@ -1,0 +1,48 @@
+apiVersion: 1
+
+datasources:
+  # ---- Prometheus (metrics) ----
+  - name: Prometheus
+    uid: prometheus_ds
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+
+  # ---- Loki (logs) ----
+  - name: Loki
+    uid: loki_ds
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      # Optional: link Logs -> Traces (needs Tempo UID below)
+      derivedFields:
+        # Example: if your logs contain `trace_id=abcdef123...`
+        - name: trace_id
+          matcherRegex: 'trace[_-]?id=(\w{16,32})'
+          datasourceUid: tempo_ds
+          url: ""
+          # When URL is empty and datasourceUid is set, Grafana opens Tempo Explore with the ID.
+
+  # ---- Tempo (traces) ----
+  - name: Tempo
+    uid: tempo_ds
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false
+    jsonData:
+      # Optional: link Traces -> Logs (requires Loki)
+      tracesToLogsV2:
+        datasourceUid: loki_ds
+        spanStartTimeShift: "1h" # widen search window
+        spanEndTimeShift: "1h"
+        filterByTraceID: true
+        filterBySpanID: false
+        customQuery: true
+        query: '{service_name="${__span.tags["service.name"]}"} |= "${__trace.traceId}"'
+      nodeGraph:
+        enabled: true
